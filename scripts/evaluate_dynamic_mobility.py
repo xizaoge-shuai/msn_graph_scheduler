@@ -24,7 +24,10 @@ from msn_scheduler.baselines import (
     choose_min_lower_bound,
 )
 from msn_scheduler.batching import (
+    FixedSizeBatcher,
     NodeConditionedDPBatcher,
+    SequentialGreedyBatcher,
+    SingleRequestBatcher,
 )
 from msn_scheduler.config import load_config
 from msn_scheduler.continuity import (
@@ -41,6 +44,12 @@ from msn_scheduler.mobility import (
 )
 from msn_scheduler.external_baselines import (
     choose_external_action,
+)
+from msn_scheduler.edgeshard import (
+    choose_edgeshard_adapted,
+)
+from msn_scheduler.petals import (
+    choose_petals_action,
 )
 from msn_scheduler.profiles import (
     ModelProfile,
@@ -992,6 +1001,12 @@ def choose_action(
             cfg,
         )
 
+    if method == "petals_adapted":
+        return choose_petals_action(env)
+
+    if method == "edgeshard_adapted":
+        return choose_edgeshard_adapted(env)
+
     return choose_min_lower_bound(
         observation
     )
@@ -1008,6 +1023,14 @@ def run_one_mapping(
     agent: DDQNAgent | None,
     mobility_prior_beta: float,
 ):
+    if method in {
+        "petals_adapted",
+        "edgeshard_adapted",
+    }:
+        env.cfg["scheduler"]["top_n_nodes"] = (
+            len(infra.nodes)
+        )
+
     observation = env.reset(
         infra,
         queue,
@@ -1131,12 +1154,32 @@ def run_dynamic_episode(
             cfg,
             profile,
         )
+    elif method in {
+        "no_batch",
+        "petals_adapted",
+    }:
+        batcher = SingleRequestBatcher(
+            cfg,
+            profile,
+        )
+    elif method == "fixed_4":
+        batcher = FixedSizeBatcher(
+            cfg,
+            profile,
+            4,
+        )
+    elif method in {
+        "sequential_greedy",
+        "edgeshard_adapted",
+    }:
+        batcher = SequentialGreedyBatcher(
+            cfg,
+            profile,
+        )
     else:
-        batcher = (
-            NodeConditionedDPBatcher(
-                cfg,
-                profile,
-            )
+        batcher = NodeConditionedDPBatcher(
+            cfg,
+            profile,
         )
 
     pending = []
@@ -1152,6 +1195,7 @@ def run_dynamic_episode(
 
     batch_count = 0
     mapping_steps = 0
+    mapping_runtime_ms = 0.0
     total_reward = 0.0
 
     total_handover_events = 0
@@ -1218,6 +1262,8 @@ def run_dynamic_episode(
 
         batch_start_ms = now_ms
 
+        mapping_start = time.perf_counter()
+
         try:
             result = run_one_mapping(
                 env=env,
@@ -1264,6 +1310,11 @@ def run_dynamic_episode(
             )
 
             continue
+
+        finally:
+            mapping_runtime_ms += (
+                time.perf_counter() - mapping_start
+            ) * 1000.0
 
         if env.batch is None:
             raise RuntimeError(
@@ -1756,6 +1807,13 @@ def run_dynamic_episode(
             total_replanned_blocks
         ),
         "mapping_steps": mapping_steps,
+        "mapping_runtime_ms": mapping_runtime_ms,
+        "avg_mapping_runtime_ms_per_batch": (
+            mapping_runtime_ms / max(batch_count, 1)
+        ),
+        "avg_mapping_runtime_ms_per_request": (
+            mapping_runtime_ms / max(served_requests, 1)
+        ),
         "reward": total_reward,
         "failure_reason": (
             failure_reason
@@ -1903,8 +1961,13 @@ def main() -> None:
         required=True,
         choices=[
             "node_dp",
-            "lecu_rba",
+            "no_batch",
+            "fixed_4",
+            "sequential_greedy",
             "dybap_adapted",
+            "petals_adapted",
+            "edgeshard_adapted",
+            "lecu_rba",
             "full",
         ],
     )
@@ -2131,6 +2194,8 @@ def main() -> None:
             ),
         )
 
+        episode_start = time.perf_counter()
+
         metrics = run_dynamic_episode(
             cfg=cfg,
             profile=profile,
@@ -2159,6 +2224,10 @@ def main() -> None:
                 args.mobility_prior_beta
             ),
         )
+
+        metrics["episode_wall_time_ms"] = (
+            time.perf_counter() - episode_start
+        ) * 1000.0
 
         rows.append(
             {
