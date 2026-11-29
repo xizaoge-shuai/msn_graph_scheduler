@@ -1,0 +1,5 @@
+episode_seed,request_id,handover_index,runtime_policy,lead_ms,prefetch_planner_ms,reactive_planner_ms,blocking_planner_ms,predicted_lead_ms,eta_relative_error,eta_error_bound,prediction_correct,had_prefetch_plan,accepted_prefetch,base_migration_ms,hidden_migration_ms,prefetched_mb,useful_prefetch_mb,wasted_prefetch_mb,wrong_anchor_waste_mb,residual_base_ms,delta_sync_ms,delta_tokens,changed_blocks
+20029,r0000,0,prefetch,37.792906514652714,3971.634843,3971.299874,3971.299874,42.42536729472149,0.12257487468641037,0.2,1,0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,0
+20029,r0012,0,prefetch,16161.146925959205,3943.937484,0.0,0.0,15351.297602981513,-0.05011088177639508,0.2,1,1,1,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,328,0
+20054,r0016,0,prefetch,22792.66897019594,3432.775813,0.0,0.0,18653.767071918275,-0.1815891725400725,0.2,1,1,1,244.70096060407377,244.70096060407377,10.79296875,10.79296875,0.0,0.0,0.0,141.76534707920362,313,18
+20055,r0015,0,prefetch,0.0,0.0,4632.734472,4632.734472,0.0,-0.127861190297819,0.2,1,0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,0
